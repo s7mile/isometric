@@ -1,4 +1,4 @@
-export const SCALE = 2;
+export const SCALE = 0.5;
 export const TILE_W = 48 * SCALE;
 export const TILE_H = 24 * SCALE;
 

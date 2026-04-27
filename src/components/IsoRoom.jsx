@@ -7,13 +7,13 @@ import { useCharacterImages } from '../hooks/useCharacterImages.js';
 
 const CANVAS_W = 900;
 const CANVAS_H = 620;
-const GRID_W = 8;
-const GRID_H = 8;
+const GRID_W = 32;
+const GRID_H = 32;
 const ORIGIN_X = CANVAS_W / 2;
-const ORIGIN_Y = 50 * SCALE;
-const MOVE_DURATION = 350;
+const ORIGIN_Y = 100;
+const BASE_MOVE_DURATION = 88;
 const WALK_FRAME_INTERVAL = 500;
-const WALL_H = 68 * SCALE;
+const WALL_H = 136;
 
 const TILE_COLORS = {
   even: { fill: '#EAF3DE', stroke: '#639922' },
@@ -36,14 +36,25 @@ const characterSources = {
 
 function makeWalkable() {
   const walkable = Array.from({ length: GRID_H }, () => Array.from({ length: GRID_W }, () => 1));
-  [
+
+  const blockedTiles = [
     [2, 3],
     [2, 4],
     [5, 1],
     [4, 5],
-  ].forEach(([y, x]) => {
-    walkable[y][x] = 0;
+  ];
+
+  blockedTiles.forEach(([y, x]) => {
+    const baseY = y * 4;
+    const baseX = x * 4;
+
+    for (let offsetY = 0; offsetY < 4; offsetY += 1) {
+      for (let offsetX = 0; offsetX < 4; offsetX += 1) {
+        walkable[baseY + offsetY][baseX + offsetX] = 0;
+      }
+    }
   });
+
   return walkable;
 }
 
@@ -61,6 +72,15 @@ function isSameTile(a, b) {
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
+}
+
+function getStepDuration(fromTile, toTile) {
+  const from = getTileCenter(fromTile);
+  const to = getTileCenter(toTile);
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const baseDistance = Math.hypot(TILE_W / 2, TILE_H / 2);
+  const pixelsPerMs = baseDistance / BASE_MOVE_DURATION;
+  return Math.max(1, distance / pixelsPerMs);
 }
 
 function drawBackWalls(ctx) {
@@ -92,6 +112,7 @@ export default function IsoRoom() {
     direction: 'SE',
     moving: false,
     moveProgress: 0,
+    moveDuration: BASE_MOVE_DURATION,
     walkFrame: 1,
     walkTimer: 0,
   });
@@ -125,6 +146,7 @@ export default function IsoRoom() {
       character.moving = false;
       character.walkFrame = 1;
       character.walkTimer = 0;
+      character.moveDuration = BASE_MOVE_DURATION;
       setStatus('이동 불가 · 장애물 타일');
       return;
     }
@@ -142,6 +164,7 @@ export default function IsoRoom() {
     const direction = gridDeltaToDirection(character.to.x - character.from.x, character.to.y - character.from.y);
     character.direction = direction ?? character.direction;
     character.moveProgress = 0;
+    character.moveDuration = getStepDuration(character.from, character.to);
     character.walkFrame = 0;
     character.walkTimer = 0;
     character.moving = true;
@@ -173,7 +196,7 @@ export default function IsoRoom() {
     for (const tile of character.path) {
       const center = getTileCenter(tile);
       ctx.beginPath();
-      ctx.ellipse(center.x, center.y, 8, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(center.x, center.y, 3, 2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -194,7 +217,7 @@ export default function IsoRoom() {
     const character = characterRef.current;
 
     if (character.moving) {
-      character.moveProgress += delta / MOVE_DURATION;
+      character.moveProgress += delta / character.moveDuration;
       character.walkTimer += delta;
 
       if (character.walkTimer >= WALK_FRAME_INTERVAL) {
@@ -210,6 +233,7 @@ export default function IsoRoom() {
           character.to = character.path.shift();
           const direction = gridDeltaToDirection(character.to.x - character.from.x, character.to.y - character.from.y);
           character.direction = direction ?? character.direction;
+          character.moveDuration = getStepDuration(character.from, character.to);
           character.moveProgress -= 1;
           setStatus(`이동 중 · 방향: ${character.direction}`);
         } else {
@@ -217,6 +241,7 @@ export default function IsoRoom() {
           character.to = { ...character.grid };
           character.moving = false;
           character.moveProgress = 0;
+          character.moveDuration = BASE_MOVE_DURATION;
           character.walkFrame = 1;
           character.walkTimer = 0;
           setStatus(`도착 · 방향: ${character.direction}`);
@@ -274,7 +299,7 @@ export default function IsoRoom() {
         <span>
           상태: <strong>{status}</strong>
         </span>
-        <span>8x8 · 장애물 4개 · A* 8방향 이동</span>
+        <span>32x32 · 장애물 4개(4x4) · A* 8방향 이동</span>
       </div>
     </div>
   );
